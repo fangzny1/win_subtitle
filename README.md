@@ -1,31 +1,140 @@
-# Tauri + Vue 3
+<p align="center">
+  <img src="cover_v1.png" alt="win_subtitle cover" width="820" />
+</p>
 
-This template should help get you started developing with Tauri + Vue 3 in Vite. The template uses Vue 3 `<script setup>` SFCs, check out the [script setup docs](https://v3.vuejs.org/api/sfc-script-setup.html#sfc-script-setup) to learn more.
+# win_subtitle
 
-# how to download model
-via [sherpa-onnx-sense-voice](https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/tree/main) to download `model.int8.onnx` `tokens.txt` and via [silero_vad](https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx) to download `silero_vad.onnx` and make sure these file put in `/src-tauri/model/`
+[中文文档](README.zh-CN.md)
 
-# Settings / 设置说明
+**win_subtitle** is a Windows desktop application for real-time system-audio subtitles. It captures audio playing on the computer, performs local speech recognition, translates the recognized text through an OpenAI-compatible API, and displays both the original text and the translation in an always-on-top overlay.
 
-Click the ⚙ button to open the settings panel. Settings are stored in `config.json` right next to `win_subtitle.exe` (auto-created with defaults on first run, so it is safe to delete). During development (`cargo run`) it still reads `src-tauri/config.json`.
+The application is built with **Rust**, **Tauri 2**, **Vue 3**, and **Element Plus**.
 
-点 ⚙ 齿轮按钮打开设置面板，配置保存在 **win_subtitle.exe 同目录** 的 `config.json`（首次运行自动生成默认文件，可随时删除重置）。开发环境（`cargo run`）仍读取 `src-tauri/config.json`。
+## Features
 
-| Field 字段 | What it does 说明 |
+- **System audio capture** through WASAPI loopback; no microphone input is required.
+- **Local speech recognition** with SenseVoice ONNX and Silero VAD.
+- **Selectable recognition language**: automatic detection, Mandarin Chinese, English, Japanese, Korean, or Cantonese.
+- **Configurable translation target** through any OpenAI-compatible chat-completions endpoint.
+- **Realtime subtitle overlay** with a frameless always-on-top window.
+- **Subtitle export** to a plain text file.
+- **Portable configuration** stored as `config.json` next to `win_subtitle.exe`.
+
+## Preview
+
+![Source language settings](docs/images/source-language-settings.png)
+
+## Installation
+
+Download the latest installer from the [Releases](https://github.com/fangzny1/win_subtitle/releases) page.
+
+Two installer formats are normally provided:
+
+- `win_subtitle_x.x.x_x64-setup.exe` — NSIS installer
+- `win_subtitle_x.x.x_x64_en-US.msi` — MSI installer
+
+Release builds bundle the required speech models and runtime libraries, so no manual model download is required for normal installation.
+
+> Windows WebView2 Runtime is required. It is already included with most Windows 10/11 installations.
+
+## Translation provider
+
+Speech recognition runs locally, but translation requires an OpenAI-compatible API endpoint. The application does not provide a translation API key.
+
+You can use either:
+
+- a local OpenAI-compatible server, or
+- a hosted OpenAI-compatible service.
+
+Open the settings panel and configure:
+
+- `ai_api_base`: API base URL or full `/chat/completions` endpoint
+- `ai_model`: model name accepted by the endpoint
+- `ai_api_key`: API key, if required by the endpoint
+- `target_lang`: target language for translation
+
+## Quick start
+
+1. Start `win_subtitle.exe`.
+2. Click the ⚙ button.
+3. Configure the translation endpoint and model.
+4. Select the recognition language in **源语言**.
+5. Save the settings.
+6. Click **start** and play audio or video on the computer.
+7. Click **stop** when finished.
+
+The recognition language and VAD parameters are read when recognition starts. After changing them, click **stop**, then click **start** again.
+
+## Settings
+
+| Field | Description |
 |---|---|
-| `ai_api_base` | Translation API base URL, must be OpenAI-compatible (`/v1/chat/completions`). Bring your own endpoint. 翻译接口地址，需兼容 OpenAI 格式，请填自己的服务地址 |
-| `ai_model` | Model name sent to the API. 模型名 |
-| `ai_api_key` | Bearer token (send `sk-123` etc. as-is if your server needs one). 密钥 |
-| `target_lang` | Target language, e.g. `zh`. 目标语言 |
-| `vad_slience_ms` | Silence length that ends a sentence (ms). 静音多长切一句 |
-| `vad_max_speech_ms` | Max length of one sentence (ms); longer speech is force-cut. 单句最长多长，超长强制切断 |
-| Title bar button 标题栏按钮 | Toggles the native window title bar at runtime (off = frameless overlay). 运行时开关原生标题栏 |
+| `ai_api_base` | OpenAI-compatible API base URL or full chat-completions endpoint. |
+| `ai_model` | Model name sent to the translation API. |
+| `ai_api_key` | Bearer token used by the translation API. Leave empty if the endpoint does not need one. |
+| `target_lang` | Target language for translated subtitles, such as `zh`, `en`, or `ja`. |
+| `source_lang` | Speech recognition language: `auto`, `zh`, `en`, `ja`, `ko`, or `yue`. |
+| `vad_slience_ms` | Silence duration before the current sentence is finalized, in milliseconds. |
+| `vad_max_speech_ms` | Maximum duration of one subtitle segment, in milliseconds. Longer speech is force-cut. |
 
-Notes 注意：
-- AI settings (`ai_*`, `target_lang`) apply live to the next sentence, no restart needed. AI 相关修改即时生效，无需重启。
-- VAD settings (`vad_*`) take effect on next Start (Stop → Start). VAD 参数需停止后重新开始才生效。
-- The default `ai_api_base` is the author's campus LAN address and won't work for you — replace it with your own service. 默认地址是作者校园网内网地址，你用不了，请换成自己的翻译服务。
+Notes:
 
-## Recommended IDE Setup
+- Translation settings are re-read for each new sentence.
+- `source_lang` and VAD settings take effect on the next recognition session.
+- `vad_slience_ms` keeps the original spelling for backward compatibility with existing configuration files.
+- `config.json` may contain your API key. Do not commit or share it.
 
-- [VS Code](https://code.visualstudio.com/) + [Vue - Official](https://marketplace.visualstudio.com/items?itemName=Vue.volar) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
+## Privacy
+
+- Microphone input is not used.
+- System audio is processed locally for speech recognition.
+- Recognized text is sent to the configured translation endpoint.
+- Translation privacy therefore depends on the API provider you configure.
+
+## Building from source
+
+### Prerequisites
+
+- Windows 10/11 x64
+- Node.js and npm
+- Rust toolchain
+- Tauri system prerequisites and WebView2 Runtime
+
+### Model files
+
+Release builds bundle the models, but source builds expect these files in `src-tauri/model/`:
+
+- `model.int8.onnx` and `tokens.txt` from [sherpa-onnx-sense-voice-zh-en-ja-ko-yue](https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/tree/main)
+- `silero_vad.onnx` from the [sherpa-onnx release assets](https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx)
+
+### Commands
+
+```powershell
+npm install
+npm run tauri dev
+```
+
+Build release artifacts:
+
+```powershell
+npm run tauri build
+```
+
+The generated installers are under `src-tauri/target/release/bundle/`.
+
+## Project structure
+
+```text
+src/                 Vue 3 frontend
+src-tauri/           Rust backend and Tauri configuration
+src-tauri/model/     Local ONNX models, not committed to git
+docs/images/         Documentation images
+```
+
+## Acknowledgements
+
+- [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) and SenseVoice
+- [Silero VAD](https://github.com/snakers4/silero-vad)
+- [Tauri](https://tauri.app/)
+- [Vue](https://vuejs.org/)
+- [Element Plus](https://element-plus.org/)

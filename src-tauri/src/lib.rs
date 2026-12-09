@@ -5,24 +5,22 @@ use sherpa_rs::silero_vad::{SileroVad, SileroVadConfig};
 use std::fs::File;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc;
+use std::sync::Arc;
 use std::sync::Mutex;
 use std::time::Instant;
 use std::{fs, time::Duration};
 use tauri::{Emitter, Manager, Window};
 use tokio::sync::oneshot;
 use wasapi::{initialize_mta, DeviceEnumerator, Direction};
-use std::sync::Arc;
-struct AppState{stop:Mutex<Option<oneshot::Sender<()>>>,running:Arc<AtomicBool>}
-
-
-
-
+struct AppState {
+    stop: Mutex<Option<oneshot::Sender<()>>>,
+    running: Arc<AtomicBool>,
+}
 
 #[tauri::command]
 fn greet(name: &str) -> String {
     format!("Hello, {}! You've been greeted from Rust!", name)
 }
-
 
 #[derive(Deserialize, Serialize, Debug, Clone)]
 struct Config {
@@ -34,6 +32,12 @@ struct Config {
     ai_api_key: String,
     ai_model: String,
     target_lang: String,
+    #[serde(default = "default_source_lang")]
+    source_lang: String,
+}
+
+fn default_source_lang() -> String {
+    String::from("auto")
 }
 
 // config.json 位置：优先 exe 旁边（发布版，用户机器上可读写）；
@@ -67,6 +71,7 @@ fn create_config() -> Result<(), Box<dyn std::error::Error>> {
         ai_api_key: "sk-123".into(),
         ai_model: "Gamma4-E4B-it".into(),
         target_lang: "zh".into(),
+        source_lang: default_source_lang(),
     };
     let mut file = File::create_new(config_path())?;
     serde_json::to_writer_pretty(&mut file, &data)?;
@@ -125,13 +130,11 @@ fn translate(http: &reqwest::blocking::Client, cfg: &Config, text: &str) -> Stri
 #[tauri::command]
 fn start_loopback(window: Window, state: tauri::State<'_, AppState>) -> Result<(), String> {
     state.running.store(true, Ordering::SeqCst);
-    let running =Arc::clone(&state.running);
- 
-   
+    let running = Arc::clone(&state.running);
 
     let win = window.clone();
     std::thread::spawn(move || {
-        let  run = || -> Result<(), Box<dyn std::error::Error>> {
+        let run = || -> Result<(), Box<dyn std::error::Error>> {
             let config_path = config_path();
             if File::open(&config_path).is_err() {
                 let _ = create_config();
@@ -187,6 +190,7 @@ fn start_loopback(window: Window, state: tauri::State<'_, AppState>) -> Result<(
                 } else {
                     Some("cpu".into())
                 },
+                language: cfg.source_lang.clone(),
                 ..Default::default()
             })?;
 
@@ -194,15 +198,17 @@ fn start_loopback(window: Window, state: tauri::State<'_, AppState>) -> Result<(
             let (tx, rx) = mpsc::channel::<(u64, String)>();
             let win_t = win.clone();
             let cfg_t = cfg.clone();
-            let running_t =Arc::clone(&running);
+            let running_t = Arc::clone(&running);
             std::thread::spawn(move || {
                 let http = reqwest::blocking::Client::builder()
                     .no_proxy()
                     .timeout(Duration::from_secs(30))
                     .build()
                     .unwrap();
-              while let Ok((id,text))=rx.recv() {
-                if !running_t.load(Ordering::SeqCst){break;}
+                while let Ok((id, text)) = rx.recv() {
+                    if !running_t.load(Ordering::SeqCst) {
+                        break;
+                    }
                     let live: Config = fs::read_to_string(&config_path)
                         .ok()
                         .and_then(|s| serde_json::from_str(&s).ok())
@@ -218,7 +224,6 @@ fn start_loopback(window: Window, state: tauri::State<'_, AppState>) -> Result<(
             let mut speech_start: Option<Instant> = None;
             let max_speech = Duration::from_millis(vad_max);
             loop {
-              
                 if !running.load(Ordering::SeqCst) {
                     println!("正在停止");
                     client.stop_stream()?;
@@ -277,8 +282,8 @@ fn start_loopback(window: Window, state: tauri::State<'_, AppState>) -> Result<(
 
 #[tauri::command]
 fn stop_loopback(_window: Window, state: tauri::State<'_, AppState>) -> Result<(), String> {
-   state.running.store(false, Ordering::SeqCst);
-    if let Some(stop_tx) = state.stop.lock().unwrap().take(){
+    state.running.store(false, Ordering::SeqCst);
+    if let Some(stop_tx) = state.stop.lock().unwrap().take() {
         let _ = stop_tx.send(());
     }
 
@@ -317,7 +322,10 @@ fn asset(window: &Window, name: &str) -> std::path::PathBuf {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .manage(AppState{stop:Mutex::new(None),running:Arc::new(AtomicBool::new(false))})
+        .manage(AppState {
+            stop: Mutex::new(None),
+            running: Arc::new(AtomicBool::new(false)),
+        })
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())

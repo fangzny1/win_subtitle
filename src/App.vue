@@ -12,11 +12,21 @@ interface Row {
 interface Cfg {   // 首字母大写，这是 TS 的规矩；另注意 enable_cuda 是 boolean 不是 number
   vad_slience_ms: number; vad_max_speech_ms: number; provider: string;
   enable_cuda: boolean; ai_api_base: string; ai_api_key: string;
-  ai_model: string; target_lang: string;
+  ai_model: string; target_lang: string; source_lang: string;
 }
 const items = ref<Row[]>([]);
 const listEl = ref<HTMLElement>();
 const showSettings =ref(false)
+
+
+const sourceLangOptions = [
+  { value: "auto", label: "自动识别语言" },
+  { value: "zh", label: "中文" },
+  { value: "en", label: "英语" },
+  { value: "ja", label: "日语" },
+  { value: "ko", label: "韩语" },
+  { value: "yue", label: "粤语" },
+];
 
 const scrollBottom = () => nextTick(() => {
   if (listEl.value) listEl.value.scrollTop = listEl.value.scrollHeight;
@@ -31,8 +41,8 @@ listen<{ id: number; trans: string }>("translation", (e) => {
   if (item) item.trans = e.payload.trans;
   scrollBottom();
 });
-const from =ref<Cfg>({ vad_slience_ms: 800, vad_max_speech_ms: 5000, provider: "cpu",
-  enable_cuda: false, ai_api_base: "", ai_api_key: "", ai_model: "", target_lang: "zh" })
+const from = ref<Cfg>({ vad_slience_ms: 800, vad_max_speech_ms: 5000, provider: "cpu",
+  enable_cuda: false, ai_api_base: "", ai_api_key: "", ai_model: "", target_lang: "zh", source_lang: "auto" })
 async function openSettings() {
   showSettings.value=true
   from.value =await invoke<Cfg>("get_config")
@@ -127,6 +137,12 @@ function cleanitem(){
     <label class="label-settings">目标语言<el-input v-model="from.target_lang"/></label> 
      <label class="label-settings">最大切分时长<el-input v-model.number="from.vad_max_speech_ms"><template #append>ms</template></el-input></label>
     <label class="label-settings">静音时超时切分时长<el-input v-model.number="from.vad_slience_ms"><template #append>ms</template></el-input></label> 
+    <label class="label-settings">
+      源语言（重新开始后生效）
+      <el-select v-model="from.source_lang" popper-class="source-lang-select">
+        <el-option v-for="opt in sourceLangOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
+      </el-select>
+    </label>
     </div>
           <div class="list-button">
                <el-button round @click="save_c()">save</el-button>
@@ -236,6 +252,38 @@ overflow: visible;
   --el-input-focus-border-color: #59e916;  /* 对焦时用你的荧光绿 */
   --el-input-placeholder-color: rgba(255, 255, 255, .35);
 }
+
+.settings .el-select {
+  --el-fill-color-blank: rgba(255, 255, 255, .08);
+  --el-border-color: rgba(255, 255, 255, .2);
+  --el-border-color-hover: rgba(255, 255, 255, .45);
+  --el-color-primary: #59e916;
+  --el-input-text-color: #fff;
+  --el-text-color-placeholder: rgba(255, 255, 255, .35);
+  --el-select-input-color: rgba(255, 255, 255, .6);
+}
+
+.source-lang-select {
+  --el-fill-color-light: rgba(89, 233, 22, .14);
+  --el-text-color-regular: rgba(255, 255, 255, .88);
+  --el-color-primary: #59e916;
+}
+
+.source-lang-select.el-popper.is-light {
+  background: rgba(10, 16, 10, .96);
+  border-color: rgba(89, 233, 22, .35);
+  box-shadow: 0 0 12px rgba(89, 233, 22, .25);
+}
+
+.source-lang-select.el-popper.is-light > .el-popper__arrow:before {
+  background: rgba(10, 16, 10, .96);
+  border-color: rgba(89, 233, 22, .35);
+}
+
+.source-lang-select .el-select-dropdown__item.is-selected {
+  background-color: rgba(89, 233, 22, .08);
+}
+
 .settings {
    position: fixed;
    inset: 0;
